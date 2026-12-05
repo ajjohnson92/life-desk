@@ -128,6 +128,13 @@ main { padding: 6px 16px 24px; }
 .seg button { flex: 1; border: none; background: transparent; padding: 7px 8px; border-radius: 8px; color: var(--muted); font-size: 14px; }
 .seg button.on { background: var(--hover); color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
 .bar .primary { white-space: nowrap; padding: 9px 16px; }
+/* a drawn tick box, as on the PC (5 Dec 2026: Show future items) */
+.chk { display: flex; align-items: center; gap: 9px; border: none; background: none; padding: 2px 2px 12px; color: var(--fg); font-size: 14px; font-weight: 400; }
+.chk .box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.chk.on .box { background: var(--accent); border-color: var(--accent); }
+.chk .box svg { width: 13px; height: 13px; stroke: var(--accent-fg); stroke-width: 3; fill: none; visibility: hidden; }
+.chk.on .box svg { visibility: visible; }
+.chk .n { color: var(--muted); font-size: 13px; }
 .info { font-size: 13px; margin: 0 0 8px; }
 .info.warn { color: var(--warn); }
 .readonly { font-size: 12px; color: var(--muted); margin: 10px 2px 0; }
@@ -604,7 +611,7 @@ function todoRow(t, today) {
   return `<button class="row" data-id="${esc(t.id)}">
     <div class="top"><span class="badge s-${state(t, today)}">${esc(badgeText(t, today))}</span>
       <span class="t">${esc(t.title)}${(t.repeat || "none") !== "none" ? " ↻" : ""}</span></div>
-    <div class="sub">${asleep(t, today) ? `on your list from ${esc(niceDate(showsFrom(t), today))}  ·  ` : ""}${esc(detailsLine(t, today))}</div>
+    <div class="sub">${future(t, today) ? `on your list from ${esc(niceDate(showsFrom(t), today))}  ·  ` : ""}${esc(detailsLine(t, today))}</div>
     ${t.waiting ? `<div class="wait">${t.waiting === "sent" ? "Waiting for your PC" : "Not sent yet"}</div>` : ""}
   </button>`;
 }
@@ -694,18 +701,19 @@ function renderHome() {
 }
 
 // ---- To do: the full list, with Add, Done, Edit and Remove (sent to the PC)
-// a repeating item stays off the list until its "Warn me" day (27 Nov 2026), as on the PC (todo_core.asleep)
-const asleep = (t, today = todayDate()) => (t.repeat || "none") !== "none" && state(t, today) === "later";
+// an item with a date stays off the list until its "Warn me" day, unless Show future items is ticked, as on the PC's
+// To do tab (27 Nov 2026 for repeating items; 5 Dec 2026 for every item with a date)
+const future = (t, today = todayDate()) => state(t, today) === "later";
 const showsFrom = (t) => addDays(parseIso(t.due), -(t.warn ?? DEFAULT_WARN));
-let showAsleep = store.get("showAsleep") === "1";
+let showFuture = store.get("showFuture") === "1";
 function renderTodo() {
   const today = todayDate(), {todo: all, done} = current();
-  const todo = all.filter((t) => showAsleep || !asleep(t, today)), sleeping = all.filter((t) => asleep(t, today));
-  let h = `<div class="bar"><div class="seg"><button data-view="todo" class="${view === "todo" ? "on" : ""}">To do (${all.length - sleeping.length})</button><button data-view="done" class="${view === "done" ? "on" : ""}">Done</button></div><button class="primary" id="addBtn">+ Add</button></div><div class="list">`;
+  const todo = all.filter((t) => showFuture || !future(t, today)), later = all.filter((t) => future(t, today));
+  let h = `<div class="bar"><div class="seg"><button data-view="todo" class="${view === "todo" ? "on" : ""}">To do (${all.length - later.length})</button><button data-view="done" class="${view === "done" ? "on" : ""}">Done</button></div><button class="primary" id="addBtn">+ Add</button></div>`;
+  if (view === "todo") h += `<button class="chk${showFuture ? " on" : ""}" id="futureBtn"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>Show future items${later.length && !showFuture ? `<span class="n">· ${later.length} hidden</span>` : ""}</button>`;
+  h += `<div class="list">`;
   if (view === "todo") {
-    h += todo.length ? todo.map((t) => todoRow(t, today)).join("") : `<div class="note">Nothing to do. Press + Add to add something.</div>`;
-    if (sleeping.length) h += `<button class="row" id="asleepBtn" style="background:transparent;text-align:center"><div class="sub">${showAsleep
-      ? "Hide repeating items until they're due" : `${sleeping.length} repeating item${sleeping.length > 1 ? "s" : ""} not due yet - they come onto the list on their Warn me day. Show them`}</div></button>`;
+    h += todo.length ? todo.map((t) => todoRow(t, today)).join("") : `<div class="note">${all.length ? "Nothing due yet - items come onto the list on their Warn me day. Tick Show future items to see them." : "Nothing to do. Press + Add to add something."}</div>`;
   } else {
     h += done.length ? done.map((d) => `
       <div class="row ticked">
@@ -1256,11 +1264,11 @@ $("drawer").addEventListener("click", (e) => {
   drawer(false); tab = b.dataset.tab; store.set("tab", tab); calScrolled = false; window.scrollTo(0, 0); render();
 });
 $("page").addEventListener("click", (e) => {
-  const el = e.target.closest("#asleepBtn,[data-go],[data-id],[data-view],[data-plan],[data-note],[data-rem],[data-ren],[data-plant],[data-more],[data-sess],[data-food],[data-fday],#addBtn,#logBtn,#foodBtn,[data-cstep],[data-ctoday],[data-cview],[data-ci],[data-td],[data-n],[data-gd]");
+  const el = e.target.closest("#futureBtn,[data-go],[data-id],[data-view],[data-plan],[data-note],[data-rem],[data-ren],[data-plant],[data-more],[data-sess],[data-food],[data-fday],#addBtn,#logBtn,#foodBtn,[data-cstep],[data-ctoday],[data-cview],[data-ci],[data-td],[data-n],[data-gd]");
   if (!el) return;
   e.preventDefault();
   if (el.id === "addBtn") return editor(null);
-  if (el.id === "asleepBtn") { showAsleep = !showAsleep; store.set("showAsleep", showAsleep ? "1" : "0"); return render(); }
+  if (el.id === "futureBtn") { showFuture = !showFuture; store.set("showFuture", showFuture ? "1" : "0"); return render(); }
   if (el.id === "logBtn") return logSheet();
   if (el.id === "foodBtn") return foodSheet();
   if (el.dataset.go) {
@@ -1408,7 +1416,7 @@ function editor(t) {
     else {
       await queueChange("add", newTempId(), {fields});
       toast(`Added: ${title}` + (fields.due ? `, due ${niceDate(parseIso(fields.due))}.` : ".")
-        + (asleep(fields) ? ` As it repeats, it comes onto your list on ${niceDate(showsFrom(fields))}.` : ""));
+        + (fields.due && future(fields) && !showFuture ? ` It comes onto your list on ${niceDate(showsFrom(fields))} (tick Show future items to see it before then).` : ""));
     }
   };
   if (!t) setTimeout(() => el.querySelector("#eTitle").focus(), 50);
